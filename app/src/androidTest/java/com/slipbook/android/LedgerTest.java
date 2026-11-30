@@ -74,6 +74,7 @@ public class LedgerTest {
             var instrumentation = InstrumentationRegistry.getInstrumentation();
             var automation = instrumentation.getUiAutomation();
             instrumentation.waitForIdleSync();
+            automation.waitForIdle(100, 5_000);
             var dialog = automation.getRootInActiveWindow();
             assertNotNull(dialog);
             var buttons = dialog.findAccessibilityNodeInfosByText("Delete");

@@ -40,7 +40,7 @@ jobs:
           script: |
             adb shell svc wifi disable
             adb shell svc data disable
-            ./gradlew --no-daemon connectedDebugAndroidTest
+            ./gradlew --no-daemon -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true connectedDebugAndroidTest
             adb exec-out run-as com.slipbook.android cat cache/ledger-preview.png > ledger-preview.png
       - uses: actions/upload-artifact@v7
         if: always()
