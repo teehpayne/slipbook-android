@@ -2,7 +2,7 @@
 
 Slipbook is a native Android receipt ledger. It turns a receipt photo into a draft expense using the bundled Latin-script model from [Google ML Kit Text Recognition v2](https://developers.google.com/ml-kit/vision/text-recognition/v2/android). It works offline once installed.
 
-## Try it
+## Instructions
 
 1. Open Slipbook and select **Try a sample receipt** on the empty ledger. The sample runs through the same OCR pipeline as an imported photo and should suggest **MAPLE CORNER** and **$15.12**. To use your own image, select **Scan photo** and choose a photo from Android's file picker.
 2. Review or edit the merchant and amount. Choose a category and purchase date and optionally add a note. **View scanned text** shows the original OCR results when available.
