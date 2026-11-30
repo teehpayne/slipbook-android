@@ -20,6 +20,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import static androidx.test.espresso.Espresso.onView;
+import static androidx.test.espresso.action.ViewActions.click;
+import static androidx.test.espresso.matcher.RootMatchers.isDialog;
+import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
@@ -70,16 +74,7 @@ public class LedgerTest {
                 tap(activity, "Delete receipt");
             });
 
-            // Dialog buttons live in a separate window from the activity.
-            var instrumentation = InstrumentationRegistry.getInstrumentation();
-            var automation = instrumentation.getUiAutomation();
-            instrumentation.waitForIdleSync();
-            automation.waitForIdle(100, 5_000);
-            var dialog = automation.getRootInActiveWindow();
-            assertNotNull(dialog);
-            var buttons = dialog.findAccessibilityNodeInfosByText("Delete");
-            assertTrue(buttons.stream().anyMatch(button -> "Delete".equals(button.getText())
-                    && button.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)));
+            onView(withId(android.R.id.button1)).inRoot(isDialog()).perform(click());
             waitForText(scenario, "No receipts in Other");
         }
     }
