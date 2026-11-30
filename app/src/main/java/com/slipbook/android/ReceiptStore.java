@@ -14,11 +14,7 @@ final class ReceiptStore extends SQLiteOpenHelper {
                    String notes, String scanText) {}
 
     ReceiptStore(Context context) {
-        this(context, "slipbook.db");
-    }
-
-    ReceiptStore(Context context, String filename) {
-        super(context, filename, null, 1);
+        super(context, "slipbook.db", null, 1);
     }
 
     @Override
@@ -48,7 +44,7 @@ final class ReceiptStore extends SQLiteOpenHelper {
         return receipts;
     }
 
-    long save(Receipt receipt) {
+    void save(Receipt receipt) {
         ContentValues values = new ContentValues();
         values.put("merchant", receipt.merchant());
         values.put("cents", receipt.cents());
@@ -57,11 +53,14 @@ final class ReceiptStore extends SQLiteOpenHelper {
         values.put("notes", receipt.notes());
         values.put("scan_text", receipt.scanText());
         SQLiteDatabase db = getWritableDatabase();
-        if (receipt.id() == 0) return db.insertOrThrow("receipts", null, values);
-        if (db.update("receipts", values, "_id = ?", new String[]{Long.toString(receipt.id())}) != 1) {
+        if (receipt.id() == 0) {
+            db.insertOrThrow("receipts", null, values);
+            return;
+        }
+        int updated = db.update("receipts", values, "_id = ?", new String[]{Long.toString(receipt.id())});
+        if (updated != 1) {
             throw new IllegalStateException("Receipt no longer exists");
         }
-        return receipt.id();
     }
 
     void delete(long id) {

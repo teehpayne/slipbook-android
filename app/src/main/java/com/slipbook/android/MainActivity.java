@@ -1,15 +1,19 @@
 package com.slipbook.android;
 
+import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
+import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.database.sqlite.SQLiteException;
+import android.graphics.Bitmap;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
-import android.content.res.ColorStateList;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.InputFilter;
@@ -18,7 +22,6 @@ import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
@@ -27,17 +30,20 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.google.mlkit.vision.common.InputImage;
 import com.google.mlkit.vision.text.TextRecognition;
 import com.google.mlkit.vision.text.TextRecognizer;
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.text.NumberFormat;
 import java.time.LocalDate;
@@ -59,6 +65,7 @@ public final class MainActivity extends Activity {
     private static final int BORDER = 0xffd8ddd0;
     private static final int ERROR = 0xff862e27;
     private static final String SAMPLE = "sample";
+    private static final String SCAN_FAILED = "Couldn’t read the receipt. Enter the details or try another photo.";
     private static final String[] CATEGORIES = {
             "Groceries", "Dining", "Transport", "Shopping", "Bills", "Other"
     };
@@ -90,10 +97,10 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         store = new ReceiptStore(this);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
-        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView())
-                .setAppearanceLightStatusBars(true);
-        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView())
-                .setAppearanceLightNavigationBars(true);
+        WindowInsetsControllerCompat bars =
+                WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        bars.setAppearanceLightStatusBars(true);
+        bars.setAppearanceLightNavigationBars(true);
 
         frame = column();
         frame.setBackgroundColor(PAPER);
@@ -171,7 +178,7 @@ public final class MainActivity extends Activity {
         mark.setImageResource(R.drawable.ic_slipbook);
         masthead.addView(mark, new LinearLayout.LayoutParams(dp(36), dp(36)));
         TextView brand = text("Slipbook", 19, INK, "sans-serif-medium");
-        LinearLayout.LayoutParams brandPosition = new LinearLayout.LayoutParams(0, -2, 1);
+        LinearLayout.LayoutParams brandPosition = new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1);
         brandPosition.setMarginStart(dp(10));
         masthead.addView(brand, brandPosition);
         put(page, masthead, 0);
@@ -249,7 +256,7 @@ public final class MainActivity extends Activity {
         Button chip = button(label, active ? GREEN : MUTED, active ? LIME : SURFACE,
                 active ? 0 : BORDER, view -> selectFilter(choice));
         chip.setSelected(active);
-        LinearLayout.LayoutParams space = new LinearLayout.LayoutParams(-2, -2);
+        LinearLayout.LayoutParams space = new LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT);
         space.setMarginEnd(dp(6));
         choices.addView(chip, space);
     }
@@ -265,9 +272,9 @@ public final class MainActivity extends Activity {
         TextView title = text(receipt.merchant(), 17, INK, "sans-serif-medium");
         title.setMaxLines(2);
         title.setEllipsize(TextUtils.TruncateAt.END);
-        line.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        line.addView(title, new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
         TextView amount = text(dollars.format(BigDecimal.valueOf(receipt.cents(), 2)), 18, GREEN, "serif");
-        LinearLayout.LayoutParams amountPosition = new LinearLayout.LayoutParams(-2, -2);
+        LinearLayout.LayoutParams amountPosition = new LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT);
         amountPosition.setMarginStart(dp(12));
         line.addView(amount, amountPosition);
         put(card, line, 0);
@@ -302,7 +309,7 @@ public final class MainActivity extends Activity {
             if (result != null && result.getData() != null) {
                 scan(result.getData().toString());
             } else {
-                notifyUser("No photo was returned. Choose a photo again or add the expense manually.");
+                notifyUser("No photo was selected. Pick a photo or add the receipt by hand.");
             }
         }
     }
@@ -323,12 +330,13 @@ public final class MainActivity extends Activity {
 
         imageReader.execute(() -> {
             try {
-                InputImage image = InputImage.fromBitmap(SAMPLE.equals(source)
-                        ? ReceiptImages.sample() : ReceiptImages.open(getContentResolver(), Uri.parse(source)), 0);
+                Bitmap photo = SAMPLE.equals(source) ? ReceiptImages.sample()
+                        : ReceiptImages.open(getContentResolver(), Uri.parse(source));
+                InputImage image = InputImage.fromBitmap(photo, 0);
                 runOnUiThread(() -> recognize(image, generation));
-            } catch (java.io.IOException | RuntimeException failure) {
+            } catch (IOException | RuntimeException failure) {
                 runOnUiThread(() -> finishScan(generation, "",
-                        "Couldn’t open that photo. You can enter the receipt details or try another photo."));
+                        "Couldn’t open the photo. Enter the details or choose a different photo."));
             }
         });
     }
@@ -341,10 +349,9 @@ public final class MainActivity extends Activity {
             }
             recognizer.process(image)
                     .addOnSuccessListener(result -> finishScan(generation, result.getText(), null))
-                    .addOnFailureListener(failure -> finishScan(generation, "",
-                            "Text recognition failed. Enter the details or try another photo."));
+                    .addOnFailureListener(failure -> finishScan(generation, "", SCAN_FAILED));
         } catch (RuntimeException failure) {
-            finishScan(generation, "", "Text recognition failed. Enter the details or try another photo.");
+            finishScan(generation, "", SCAN_FAILED);
         }
     }
 
@@ -357,7 +364,7 @@ public final class MainActivity extends Activity {
         scanSource = null;
         String recognized = result.trim();
         if (recognized.isEmpty() && warning == null) {
-            warning = "No readable text was found. Enter the details or try a clearer photo.";
+            warning = "No text found. Enter the details or try a clearer photo.";
         }
         ReceiptParser.Suggestion suggestion = ReceiptParser.suggest(recognized);
         showEditor(0, suggestion.merchant(), suggestion.cents() == null ? ""
@@ -366,6 +373,7 @@ public final class MainActivity extends Activity {
     }
 
     private void cancelScan() {
+        // The recognizer can still finish after the user leaves the scan screen.
         scanGeneration++;
         scanSource = null;
         showLedger();
@@ -496,7 +504,7 @@ public final class MainActivity extends Activity {
     }
 
     private void notifyUser(String message) {
-        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show();
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
     }
 
     private String formatDate(String isoDate) {
@@ -507,14 +515,14 @@ public final class MainActivity extends Activity {
         frame.removeAllViews();
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
-        frame.addView(scroll, new LinearLayout.LayoutParams(-1, -1));
+        frame.addView(scroll, new LinearLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT));
         LinearLayout viewport = column();
         viewport.setGravity(Gravity.CENTER_HORIZONTAL);
-        scroll.addView(viewport, new ScrollView.LayoutParams(-1, -2));
+        scroll.addView(viewport, new ScrollView.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
         page = column();
         page.setPadding(dp(20), dp(12), dp(20), dp(26));
         int maxWidth = Math.min(getResources().getConfiguration().screenWidthDp, 620);
-        viewport.addView(page, new LinearLayout.LayoutParams(dp(maxWidth), -2));
+        viewport.addView(page, new LinearLayout.LayoutParams(dp(maxWidth), WRAP_CONTENT));
     }
 
     private TextView heading(String label) {
@@ -607,14 +615,13 @@ public final class MainActivity extends Activity {
     }
 
     private void put(LinearLayout parent, View child, int gap) {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
         params.topMargin = dp(gap);
         parent.addView(child, params);
     }
 
     private void addAction(LinearLayout actions, View child, int margin) {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1);
         params.setMarginStart(dp(margin));
         actions.addView(child, params);
     }
